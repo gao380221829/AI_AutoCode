@@ -1,0 +1,104 @@
+version: '3.8'
+
+services:
+  # API Gateway
+  api-gateway:
+    build:
+      context: ./backend/GatewayService
+      dockerfile: Dockerfile
+    ports:
+      - "8000:80"
+    environment:
+      - ProductService__Url=http://product-service:80
+      - OrderService__Url=http://order-service:80
+      - UserService__Url=http://user-service:80
+    depends_on:
+      - product-service
+      - order-service
+      - user-service
+    networks:
+      - ecommerce-network
+
+  # Product Service
+  product-service:
+    build:
+      context: ./backend/ProductService
+      dockerfile: Dockerfile
+    ports:
+      - "8001:80"
+    environment:
+      - ConnectionStrings__DefaultConnection=Host=gaussdb;Port=5432;Database=ecommerce_products;Username=postgres;Password=postgres123
+    depends_on:
+      - gaussdb
+    networks:
+      - ecommerce-network
+
+  # Order Service
+  order-service:
+    build:
+      context: ./backend/OrderService
+      dockerfile: Dockerfile
+    ports:
+      - "8002:80"
+    environment:
+      - ConnectionStrings__DefaultConnection=Host=gaussdb;Port=5432;Database=ecommerce_orders;Username=postgres;Password=postgres123
+      - ProductService__Url=http://product-service:80
+    depends_on:
+      - gaussdb
+    networks:
+      - ecommerce-network
+
+  # User Service
+  user-service:
+    build:
+      context: ./backend/UserService
+      dockerfile: Dockerfile
+    ports:
+      - "8003:80"
+    environment:
+      - ConnectionStrings__DefaultConnection=Host=gaussdb;Port=5432;Database=ecommerce_users;Username=postgres;Password=postgres123
+    depends_on:
+      - gaussdb
+    networks:
+      - ecommerce-network
+
+  # Frontend
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "3000:80"
+    environment:
+      - VUE_APP_API_BASE_URL=http://localhost:8000
+    networks:
+      - ecommerce-network
+
+  # GaussDB Database
+  gaussdb:
+    image: opengauss/opengauss:latest
+    ports:
+      - "5432:5432"
+    environment:
+      - GS_PASSWORD=postgres123
+      - GS_PORT=5432
+    volumes:
+      - gaussdb-data:/var/lib/opengauss
+      - ./database/scripts:/docker-entrypoint-initdb.d
+    networks:
+      - ecommerce-network
+
+  # Redis Cache
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    networks:
+      - ecommerce-network
+
+volumes:
+  gaussdb-data:
+
+networks:
+  ecommerce-network:
+    driver: bridge
